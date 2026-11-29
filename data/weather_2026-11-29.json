@@ -1,16 +1,16 @@
 {
   "city": "서울",
   "date": "2026-11-29",
-  "fetched_at": "2026-11-29 17:03",
+  "fetched_at": "2026-11-29 17:29",
   "current": {
     "description": "맑음",
-    "temp": 7.76,
-    "feels_like": 6.12,
-    "temp_min": 7.76,
-    "temp_max": 7.78,
-    "humidity": 39,
+    "temp": 5.76,
+    "feels_like": 3.74,
+    "temp_min": 5.76,
+    "temp_max": 5.78,
+    "humidity": 45,
     "wind_speed": 2.57,
-    "wind_deg": 220,
+    "wind_deg": 190,
     "pop": 0,
     "pm10": 7,
     "pm2_5": 5
@@ -19,9 +19,9 @@
     {
       "date": "2026-11-29",
       "description": "맑음",
-      "temp_min": 6.14,
-      "temp_max": 7.76,
-      "humidity": 41,
+      "temp_min": 5.7,
+      "temp_max": 5.83,
+      "humidity": 46,
       "wind_speed": 2.4,
       "pop": 0
     },
