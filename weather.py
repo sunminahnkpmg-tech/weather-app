@@ -47,13 +47,23 @@ console = Console()
 
 
 # ── API 호출 ──────────────────────────────────────────
+def load_config() -> None:
+    """환경변수를 준비한다.
+
+    - GitHub Actions: Secrets가 환경변수로 들어오고 .env 파일은 없다.
+    - 로컬: .env 파일에서 읽는다. 이미 설정된 환경변수는 덮어쓰지 않는다.
+    """
+    env_file = BASE_DIR / ".env"
+    if env_file.exists():
+        load_dotenv(env_file, override=False)
+
+
 def get_api_key() -> str:
-    load_dotenv(BASE_DIR / ".env")
     key = os.getenv("OPENWEATHER_API_KEY", "").strip()
     if not key or key == "your_api_key_here":
         console.print(
-            "[bold red]API 키가 없습니다.[/] .env 파일에 "
-            "OPENWEATHER_API_KEY=... 를 설정하세요. (.env.example 참고)"
+            "[bold red]API 키가 없습니다.[/] OPENWEATHER_API_KEY 환경변수를 설정하세요. "
+            "(로컬: .env 파일 / GitHub Actions: 저장소 Secrets)"
         )
         sys.exit(1)
     return key
@@ -343,7 +353,7 @@ def send_telegram(text: str) -> None:
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
     placeholders = {"", "your_bot_token_here", "your_chat_id_here"}
     if token in placeholders or chat_id in placeholders:
-        console.print("[dim]📭 텔레그램 설정이 없어 전송을 건너뜁니다. (.env의 TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)[/]")
+        console.print("[yellow]📭 텔레그램 설정이 없어 전송을 건너뜁니다. (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID 환경변수)[/]")
         return
 
     try:
@@ -366,6 +376,7 @@ def send_telegram(text: str) -> None:
 
 # ── main ─────────────────────────────────────────────
 def main() -> None:
+    load_config()
     api_key = get_api_key()
     now = datetime.now(KST)
     today, yesterday_date = now.date(), now.date() - timedelta(days=1)

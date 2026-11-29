@@ -1,0 +1,52 @@
+name: Daily Seoul Weather
+
+on:
+  schedule:
+    # 매일 한국시간 07:20 (= UTC 22:20, 전날)
+    - cron: "20 22 * * *"
+  workflow_dispatch: # Actions 탭에서 수동 실행용
+
+permissions:
+  contents: write # data/*.json 커밋/푸시
+
+concurrency:
+  group: daily-weather
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run weather.py
+        env:
+          OPENWEATHER_API_KEY: ${{ secrets.OPENWEATHER_API_KEY }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: python weather.py
+
+      - name: Commit and push weather data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "변경된 데이터가 없습니다."
+            exit 0
+          fi
+          git commit -m "chore: 날씨 데이터 업데이트 ($(TZ=Asia/Seoul date +%Y-%m-%d))"
+          git pull --rebase
+          git push
