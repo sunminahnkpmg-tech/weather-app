@@ -2,10 +2,9 @@ name: Daily Seoul Weather
 
 on:
   schedule:
-    # 매일 한국시간 06:30 (= UTC 21:30, 전날)
-    # - 출근(07~09시) 전에 메시지가 도착하도록 06:30에 실행 (Actions 지연 여유 포함)
+    # 매일 한국시간 07:00 (= UTC 22:00, 전날)
     # - 데이터 저장은 매일, 텔레그램 전송은 weather.py가 평일(월~금, KST)에만 한다
-    - cron: "30 21 * * *"
+    - cron: "0 22 * * *"
   workflow_dispatch: # Actions 탭에서 수동 실행용
 
 permissions:
