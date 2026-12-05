@@ -31,6 +31,7 @@ KST = timezone(timedelta(hours=9))
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
+DOCS_DIR = BASE_DIR / "docs"
 
 CURRENT_URL = "https://api.openweathermap.org/data/2.5/weather"
 ONECALL_URL = "https://api.openweathermap.org/data/3.0/onecall"
@@ -293,25 +294,41 @@ METRICS = [
 ]
 
 
+def metric_rows(slot: dict, prev: dict | None) -> list[dict]:
+    """한 시간대의 항목별 값과 이전 기록 대비 변화. (터미널·텔레그램·HTML 공용)
+
+    change: 변화 문구(이전 기록이 없으면 None), color: rich 색(비슷하면 None)
+    """
+    rows = []
+    for key, icon, name, fmt, unit, same, (up, up_c), (down, down_c) in METRICS:
+        val = slot[key]
+        row = {"key": key, "icon": icon, "name": name, "value": f"{fmt.format(val)}{unit}",
+               "prev": None, "change": None, "color": None, "dir": 0}
+        if prev is not None and prev.get(key) is not None:
+            pv = prev[key]
+            diff = val - pv
+            diff_unit = "%p" if unit == "%" else unit
+            row["prev"] = f"{fmt.format(pv)}{unit}"
+            if abs(diff) < same:
+                row["change"] = "비슷해요"
+            elif diff > 0:
+                row.update(change=f"{fmt.format(diff)}{diff_unit} {up}", color=up_c, dir=1)
+            else:
+                row.update(change=f"{fmt.format(-diff)}{diff_unit} {down}", color=down_c, dir=-1)
+        rows.append(row)
+    return rows
+
+
 def slot_lines(slot: dict | None, prev: dict | None, label: str | None) -> list[str]:
     """한 시간대의 예보 + 이전 기록 대비 변화 (rich 마크업)."""
     if slot is None:
         return ["[dim]지난 시간대라 예보가 없어요[/]"]
     lines = []
-    for key, icon, name, fmt, unit, same, (up, up_c), (down, down_c) in METRICS:
-        val = slot[key]
-        line = f"{icon} {name} [bold]{fmt.format(val)}{unit}[/]"
-        if prev is not None and prev.get(key) is not None:
-            pv = prev[key]
-            diff = val - pv
-            diff_unit = "%p" if unit == "%" else unit
-            if abs(diff) < same:
-                change = "비슷해요"
-            elif diff > 0:
-                change = f"[{up_c}]{fmt.format(diff)}{diff_unit} {up}[/]"
-            else:
-                change = f"[{down_c}]{fmt.format(-diff)}{diff_unit} {down}[/]"
-            line += f"  ({label} {fmt.format(pv)}{unit} → {change})"
+    for r in metric_rows(slot, prev):
+        line = f"{r['icon']} {r['name']} [bold]{r['value']}[/]"
+        if r["change"] is not None:
+            change = f"[{r['color']}]{r['change']}[/]" if r["color"] else r["change"]
+            line += f"  ({label} {r['prev']} → {change})"
         lines.append(line)
     return lines
 
@@ -425,6 +442,213 @@ def build_telegram_message(data: dict, prev: dict | None, label: str | None) -> 
     return "\n".join(lines)
 
 
+# ── 모바일 웹 페이지 (docs/index.html) ─────────────────
+def daily_temps(today: date, days: int = 7) -> list[dict]:
+    """최근 N일(오늘 포함) 저장 파일에서 그날의 최저·최고 기온을 뽑는다.
+
+    그날 날짜의 일별 예보 → 오늘 시간별 예보 → 현재 기온 순으로 사용한다. 파일이 없는 날은 건너뛴다.
+    """
+    result = []
+    for i in range(days - 1, -1, -1):
+        day = today - timedelta(days=i)
+        data = load_path(file_for(day))
+        if not data:
+            continue
+        iso = day.isoformat()
+        fc = next((d for d in data.get("forecast", []) if d["date"] == iso), None)
+        temps = [p["temp"] for p in data.get("hourly_today", [])]
+        if fc:
+            lo, hi = fc["temp_min"], fc["temp_max"]
+        elif temps:
+            lo, hi = min(temps), max(temps)
+        else:
+            lo = hi = data["current"]["temp"]
+        result.append({"date": iso, "min": lo, "max": hi})
+    return result
+
+
+def trend_svg(points: list[dict]) -> str:
+    """최근 기온을 최저~최고 막대로 그린 SVG."""
+    if not points:
+        return '<p class="muted">기록이 아직 없어요</p>'
+    w, h, top, bottom, left = 340, 210, 28, 44, 8
+    deg = lambda t: f"{round(t) + 0:d}°"  # -0° 방지
+    lo = min(p["min"] for p in points)
+    hi = max(p["max"] for p in points)
+    if hi - lo < 4:  # 변화가 작아도 막대가 너무 과장되지 않게
+        mid = (hi + lo) / 2
+        lo, hi = mid - 2, mid + 2
+    y = lambda t: top + (hi - t) / (hi - lo) * (h - top - bottom)
+    step = (w - left * 2) / len(points)
+    parts = [f'<svg viewBox="0 0 {w} {h}" role="img" aria-label="최근 {len(points)}일 최저·최고 기온">']
+    if lo < 0 < hi:
+        parts.append(f'<line class="zero" x1="{left}" x2="{w - left}" y1="{y(0):.1f}" y2="{y(0):.1f}"/>'
+                     f'<text class="axis" x="{w - left}" y="{y(0) - 4:.1f}" text-anchor="end">0°</text>')
+    for i, p in enumerate(points):
+        cx = left + step * (i + 0.5)
+        y1, y2 = y(p["max"]), y(p["min"])
+        bh = max(y2 - y1, 4)
+        is_today = i == len(points) - 1
+        label = short_date(p["date"])
+        day = date.fromisoformat(p["date"])
+        single = round(p["min"]) == round(p["max"])  # 측정값이 하나뿐인 옛 기록 등
+        tip = f'{p["max"]:.1f}°' if single else f'최저 {p["min"]:.1f}° · 최고 {p["max"]:.1f}°'
+        parts.append(
+            f'<g class="bar{" today" if is_today else ""}">'
+            f'<title>{label} {tip}</title>'
+            f'<rect x="{cx - 7:.1f}" y="{y1:.1f}" width="14" height="{bh:.1f}" rx="4"/>'
+            f'<text class="hi" x="{cx:.1f}" y="{y1 - 6:.1f}" text-anchor="middle">{deg(p["max"])}</text>'
+            + ("" if single else
+               f'<text class="lo" x="{cx:.1f}" y="{y1 + bh + 14:.1f}" text-anchor="middle">{deg(p["min"])}</text>')
+            + f'<text class="axis" x="{cx:.1f}" y="{h - 20}" text-anchor="middle">{day.month}/{day.day}</text>'
+            + f'<text class="axis" x="{cx:.1f}" y="{h - 6}" text-anchor="middle">{WEEKDAYS[day.weekday()]}</text></g>'
+        )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def build_html(data: dict, prev: dict | None, label: str | None, trend: list[dict]) -> str:
+    """텔레그램 메시지와 같은 내용을 모바일용 HTML 페이지로 만든다."""
+    e = html.escape
+    cur = data["current"]
+
+    air = ""
+    if cur.get("pm10") is not None:
+        g10, c10 = pm_grade(cur["pm10"], PM10_GRADES)
+        g25, c25 = pm_grade(cur["pm2_5"], PM25_GRADES)
+        air = (
+            '<div class="air">'
+            f'<div><span class="muted">미세먼지</span> <b>{cur["pm10"]}</b> <span class="tag c-{c10}">{g10}</span></div>'
+            f'<div><span class="muted">초미세먼지</span> <b>{cur["pm2_5"]}</b> <span class="tag c-{c25}">{g25}</span></div>'
+            "</div>"
+        )
+
+    slots_html = []
+    for key, *_ in SLOTS:
+        slot = data["slots"][key]
+        prev_slot = prev["slots"].get(key) if prev else None
+        body = ['<p class="muted">지난 시간대라 예보가 없어요</p>']
+        if slot is not None:
+            rows = []
+            for r in metric_rows(slot, prev_slot):
+                if r["change"] is None:
+                    cmp = ""
+                else:
+                    arrow = {1: "▲", -1: "▼", 0: "="}[r["dir"]]
+                    cls = f"c-{r['color']}" if r["color"] else "muted"
+                    cmp = (f'<span class="prev">{e(label)} {e(r["prev"])}</span>'
+                           f'<span class="chg {cls}">{arrow} {e(r["change"])}</span>')
+                rows.append(
+                    f'<li><span class="name">{r["icon"]} {r["name"]}</span>'
+                    f'<b class="val">{e(r["value"])}</b><span class="cmp">{cmp}</span></li>'
+                )
+            body = [f'<ul class="metrics">{"".join(rows)}</ul>']
+        slots_html.append(f'<section class="card"><h2>{e(slot_title(key, slot))}</h2>{"".join(body)}</section>')
+
+    if prev:
+        basis = f"비교 기준: {e(label)} 기록 ({e(prev.get('fetched_at', '?'))})"
+    else:
+        basis = "비교할 이전 기록이 없어요"
+
+    fc_rows = "".join(
+        f'<tr><td>{short_date(d["date"])}</td><td>{e(d["description"])}</td>'
+        f'<td class="num"><span class="lo">{d["temp_min"]:.0f}°</span> ~ <span class="hi">{d["temp_max"]:.0f}°</span></td>'
+        f'<td class="num">☔ {d["pop"]}%</td></tr>'
+        for d in data["forecast"]
+    )
+
+    return f"""<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{e(CITY_NAME)} 날씨 {short_date(data['date'])}</title>
+<style>
+:root {{
+  --bg:#f4f5f7; --card:#fff; --text:#1d1f23; --muted:#6b7280; --line:#e5e7eb;
+  --bar:#7a8ca8; --bar-today:#2f6fd6; --hi:#c2410c; --lo:#2563eb;
+  --red:#c2410c; --blue:#2563eb; --cyan:#0e7490; --yellow:#a16207; --magenta:#a21caf; --green:#15803d;
+}}
+@media (prefers-color-scheme: dark) {{
+  :root {{
+    --bg:#111317; --card:#1b1e24; --text:#e8eaed; --muted:#9aa0a8; --line:#2c3038;
+    --bar:#5d6b82; --bar-today:#6ea2ff; --hi:#fb923c; --lo:#7aa7ff;
+    --red:#fb923c; --blue:#7aa7ff; --cyan:#22d3ee; --yellow:#facc15; --magenta:#e879f9; --green:#4ade80;
+  }}
+}}
+* {{ box-sizing:border-box; }}
+body {{ margin:0; background:var(--bg); color:var(--text);
+  font:15px/1.5 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; }}
+main {{ max-width:480px; margin:0 auto; padding:16px 14px 32px; }}
+.card {{ background:var(--card); border-radius:14px; padding:14px 16px; margin-bottom:12px; }}
+h1 {{ font-size:18px; margin:0 0 2px; }}
+h2 {{ font-size:15px; margin:0 0 8px; }}
+.muted {{ color:var(--muted); }}
+.now {{ display:flex; align-items:baseline; gap:10px; margin:8px 0 4px; }}
+.now .temp {{ font-size:40px; font-weight:700; letter-spacing:-1px; }}
+.air {{ display:flex; gap:16px; flex-wrap:wrap; margin-top:8px; font-size:14px; }}
+.tag {{ font-size:12px; font-weight:600; }}
+.metrics {{ list-style:none; margin:0; padding:0; }}
+.metrics li {{ display:grid; grid-template-columns:auto 4.6em 1fr; align-items:baseline; gap:6px;
+  padding:6px 0; border-top:1px solid var(--line); font-size:14px; }}
+.metrics li:first-child {{ border-top:0; }}
+.name {{ white-space:nowrap; min-width:5.2em; }}
+.val {{ text-align:right; font-variant-numeric:tabular-nums; }}
+.cmp {{ display:flex; flex-direction:column; align-items:flex-end; font-size:12px; line-height:1.35; }}
+.prev {{ color:var(--muted); }}
+.chg {{ font-weight:600; }}
+.basis {{ font-size:12px; color:var(--muted); margin:-4px 4px 12px; }}
+.c-red {{ color:var(--red); }} .c-blue {{ color:var(--blue); }} .c-cyan {{ color:var(--cyan); }}
+.c-yellow {{ color:var(--yellow); }} .c-magenta {{ color:var(--magenta); }} .c-green {{ color:var(--green); }}
+svg {{ width:100%; height:auto; display:block; }}
+svg .bar rect {{ fill:var(--bar); }}
+svg .bar.today rect {{ fill:var(--bar-today); }}
+svg text {{ font-size:11px; fill:var(--text); font-variant-numeric:tabular-nums; }}
+svg text.axis {{ fill:var(--muted); font-size:10px; }}
+svg .bar.today text.axis {{ fill:var(--text); font-weight:600; }}
+svg line.zero {{ stroke:var(--line); stroke-dasharray:3 3; }}
+table {{ width:100%; border-collapse:collapse; font-size:14px; }}
+td {{ padding:6px 2px; border-top:1px solid var(--line); }}
+tr:first-child td {{ border-top:0; }}
+td.num {{ text-align:right; white-space:nowrap; font-variant-numeric:tabular-nums; }}
+.hi {{ color:var(--hi); }} .lo {{ color:var(--lo); }}
+footer {{ font-size:12px; color:var(--muted); text-align:center; margin-top:8px; }}
+</style>
+</head>
+<body>
+<main>
+<section class="card">
+  <h1>📍 {e(CITY_NAME)} 날씨 {short_date(data['date'])}</h1>
+  <div class="muted">{e(data['fetched_at'])} 기준</div>
+  <div class="now"><span class="temp">{cur['temp']:.1f}°</span>
+    <span>{e(cur['description'])}<br><span class="muted">체감 {cur['feels_like']:.1f}° · 습도 {cur['humidity']}% · 바람 {cur['wind_speed']:.1f} m/s {wind_dir(cur.get('wind_deg'))}</span></span></div>
+  {air}
+</section>
+{"".join(slots_html)}
+<p class="basis">{basis}</p>
+<section class="card">
+  <h2>📈 최근 {len(trend)}일 기온 (최저~최고)</h2>
+  {trend_svg(trend)}
+</section>
+<section class="card">
+  <h2>📅 예보</h2>
+  <table>{fc_rows}</table>
+  <div class="muted" style="font-size:12px;margin-top:6px">출처: {e(data['forecast_source'])}</div>
+</section>
+<footer>OpenWeatherMap · 매일 아침 자동 업데이트</footer>
+</main>
+</body>
+</html>
+"""
+
+
+def save_html(page: str) -> Path:
+    DOCS_DIR.mkdir(exist_ok=True)
+    path = DOCS_DIR / "index.html"
+    path.write_text(page, encoding="utf-8")
+    return path
+
+
 def send_telegram(text: str) -> None:
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
@@ -487,6 +711,9 @@ def main() -> None:
 
     path = save(data, today)
     console.print(f"\n[dim]💾 저장됨: {path.relative_to(BASE_DIR)}[/]")
+
+    page = save_html(build_html(data, prev, label, daily_temps(today)))
+    console.print(f"[dim]🌐 웹 페이지: {page.relative_to(BASE_DIR)}[/]")
 
     if today.weekday() >= 5:
         console.print("[dim]📭 주말이라 텔레그램 전송을 건너뜁니다. (월~금에만 전송)[/]")
