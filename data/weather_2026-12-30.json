@@ -1,0 +1,154 @@
+{
+  "city": "서울",
+  "date": "2026-12-30",
+  "fetched_at": "2026-12-30 07:13",
+  "current": {
+    "description": "맑음",
+    "temp": -7.24,
+    "feels_like": -10.09,
+    "temp_min": -7.24,
+    "temp_max": -7.24,
+    "humidity": 100,
+    "wind_speed": 1.54,
+    "wind_deg": 290,
+    "pm10": 15,
+    "pm2_5": 11
+  },
+  "slots": {
+    "commute": {
+      "hours": [
+        9
+      ],
+      "description": "맑음",
+      "temp": -6.0,
+      "humidity": 91,
+      "wind_speed": 0.9,
+      "pop": 0
+    },
+    "lunch": {
+      "hours": [
+        12
+      ],
+      "description": "약간의 구름이 낀 하늘",
+      "temp": 0.4,
+      "humidity": 74,
+      "wind_speed": 0.8,
+      "pop": 0
+    },
+    "evening": {
+      "hours": [
+        18,
+        21
+      ],
+      "description": "온흐림",
+      "temp": 0.6,
+      "humidity": 53,
+      "wind_speed": 0.9,
+      "pop": 0
+    }
+  },
+  "hourly_today": [
+    {
+      "time": "2026-12-30T09:00",
+      "hour": 9,
+      "description": "맑음",
+      "temp": -5.98,
+      "humidity": 91,
+      "wind_speed": 0.88,
+      "pop": 0
+    },
+    {
+      "time": "2026-12-30T12:00",
+      "hour": 12,
+      "description": "약간의 구름이 낀 하늘",
+      "temp": 0.41,
+      "humidity": 74,
+      "wind_speed": 0.77,
+      "pop": 0
+    },
+    {
+      "time": "2026-12-30T15:00",
+      "hour": 15,
+      "description": "튼구름",
+      "temp": 3.81,
+      "humidity": 52,
+      "wind_speed": 1.09,
+      "pop": 0
+    },
+    {
+      "time": "2026-12-30T18:00",
+      "hour": 18,
+      "description": "온흐림",
+      "temp": 1.27,
+      "humidity": 52,
+      "wind_speed": 0.96,
+      "pop": 0
+    },
+    {
+      "time": "2026-12-30T21:00",
+      "hour": 21,
+      "description": "온흐림",
+      "temp": -0.05,
+      "humidity": 54,
+      "wind_speed": 0.92,
+      "pop": 0
+    }
+  ],
+  "forecast": [
+    {
+      "date": "2026-12-30",
+      "description": "약간의 구름이 낀 하늘",
+      "temp_min": -5.98,
+      "temp_max": 4.23,
+      "humidity": 65,
+      "wind_speed": 0.92,
+      "pop": 0
+    },
+    {
+      "date": "2026-12-31",
+      "description": "온흐림",
+      "temp_min": -6.85,
+      "temp_max": 4.11,
+      "humidity": 65,
+      "wind_speed": 2.64,
+      "pop": 100
+    },
+    {
+      "date": "2027-01-01",
+      "description": "맑음",
+      "temp_min": -10.31,
+      "temp_max": -5.74,
+      "humidity": 47,
+      "wind_speed": 6.28,
+      "pop": 0
+    },
+    {
+      "date": "2027-01-02",
+      "description": "튼구름",
+      "temp_min": -6.41,
+      "temp_max": -3.32,
+      "humidity": 57,
+      "wind_speed": 3.39,
+      "pop": 4
+    },
+    {
+      "date": "2027-01-03",
+      "description": "구름조금",
+      "temp_min": -7.71,
+      "temp_max": -1.57,
+      "humidity": 47,
+      "wind_speed": 2.23,
+      "pop": 0
+    },
+    {
+      "date": "2027-01-04",
+      "description": "튼구름",
+      "temp_min": -2.54,
+      "temp_max": -1.73,
+      "humidity": 93,
+      "wind_speed": 0.88,
+      "pop": 100
+    }
+  ],
+  "forecast_source": "무료 5일 예보 (One Call 3.0 미구독)"
+}
